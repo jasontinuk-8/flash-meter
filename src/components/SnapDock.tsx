@@ -1,43 +1,60 @@
 import type { ChangeEvent } from 'react'
 
-export function SnapDock({ busy, onFile }: { busy: boolean; onFile: (file: File) => void }) {
-  function take(event: ChangeEvent<HTMLInputElement>) {
+function take(onFile: (file: File) => void) {
+  return (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (file) onFile(file)
   }
+}
 
+export function SnapDock({ busy, onFile }: { busy: boolean; onFile: (file: File) => void }) {
+  const onChange = take(onFile)
   return (
-    <footer className="dock">
-      <div className="capture-row">
-        <label className={busy ? 'shutter is-busy' : 'shutter'}>
-          <span className="shutter-kicker">REAR CAMERA</span>
-          <span className="shutter-title">{busy ? '計數中…' : '影相測光'}</span>
-          <input
-            data-testid="snap-input"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            aria-label="影相測光，開後置相機"
-            disabled={busy}
-            onChange={take}
-          />
-        </label>
-        <label className={busy ? 'library is-busy' : 'library'}>
-          <span className="shutter-kicker">PHOTOS</span>
-          <span className="library-title">{busy ? '計數中…' : '揀相簿相片（保留 EXIF）'}</span>
-          <input
-            data-testid="pick-input"
-            type="file"
-            accept="image/*"
-            aria-label="揀相簿相片（保留 EXIF）"
-            disabled={busy}
-            onChange={take}
-          />
-        </label>
-      </div>
-      <p className="exif-keep">iPhone 由相簿揀相會保留準確 EXIF。</p>
-      <p className="privacy">相片只喺呢部手機計數，唔會上傳或儲存。</p>
+    <footer className={busy ? 'dock is-busy' : 'dock'}>
+      <label className="act act-primary">
+        <PhotoIcon />
+        相簿
+        <input
+          data-testid="pick-input"
+          type="file"
+          accept="image/*"
+          aria-label="相簿"
+          disabled={busy}
+          onChange={onChange}
+        />
+      </label>
+      <label className="act">
+        <CameraIcon />
+        影相
+        <input
+          data-testid="snap-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          aria-label="影相"
+          disabled={busy}
+          onChange={onChange}
+        />
+      </label>
     </footer>
+  )
+}
+
+function PhotoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  )
+}
+
+function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8 7.5 9.2 5h5.6L16 7.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2h3Z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
   )
 }

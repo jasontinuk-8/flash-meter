@@ -1,80 +1,77 @@
 import { forwardRef } from 'react'
 import { formatAperture, formatEv, formatIso, formatLux, formatShutter } from '../lib/format'
 import { judgeMeasurement } from '../lib/judge'
+import { lampDisplay } from '../lib/lamps'
 import type { ActiveSettings } from '../lib/profiles'
 import type { Measurement } from '../lib/types'
-import type { VerdictTone } from '../lib/recommend'
 
 export const VerdictPanel = forwardRef<
   HTMLElement,
   {
     measurement: Measurement | null
     settings: ActiveSettings
-    profileLabel: string
     phase: 'idle' | 'reading'
+    onCalibrate: () => void
   }
->(function VerdictPanel({ measurement, settings, profileLabel, phase }, ref) {
+>(function VerdictPanel({ measurement, settings, phase, onCalibrate }, ref) {
   const verdict = measurement ? judgeMeasurement(measurement, settings) : null
-  const tone: VerdictTone | 'idle' | 'busy' = phase === 'reading' ? 'busy' : (verdict?.tone ?? 'idle')
-  const evText = measurement?.ev100 == null ? '--.-' : formatEv(measurement.ev100)
-  const luxText = measurement?.lux == null ? '---' : formatLux(measurement.lux)
-  const basis =
-    settings.flashMode === 'dual'
-      ? `低檔 EV ${settings.lowThresholdEv.toFixed(1)} · 高檔 EV ${settings.highThresholdEv.toFixed(1)} · ${profileLabel}`
-      : `門檻 EV ${settings.lowThresholdEv.toFixed(1)} · ${profileLabel}`
+  const lamps = lampDisplay(settings.flashMode, phase === 'reading' && !measurement ? null : (verdict?.id ?? null))
+  const showReading = Boolean(measurement && phase !== 'reading')
+  const evText = measurement?.ev100 == null ? null : formatEv(measurement.ev100)
+  const luxText = measurement?.lux == null ? null : formatLux(measurement.lux)
+  const backlit = Boolean(measurement?.luma?.backlit && showReading)
+  const missingExif = Boolean(measurement?.exifMissing && showReading)
+  const canCalibrate = Boolean(measurement && measurement.ev100 !== null && measurement.source !== 'pixels' && showReading)
 
   return (
-    <section className="bezel" ref={ref} data-testid="lcd" data-tone={tone}>
-      <span className="screw" aria-hidden="true" />
-      <span className="screw" aria-hidden="true" />
-      <span className="screw" aria-hidden="true" />
-      <span className="screw" aria-hidden="true" />
-      <div className="lcd">
-        <p className="status-kicker">{measurement ? 'METER' : 'READY'}</p>
-        <p
-          className={verdict ? `verdict-zh tone-${verdict.tone}` : 'verdict-zh is-ready'}
-          data-testid="verdict"
-          role="status"
-          aria-live="polite"
-        >
-          {phase === 'reading' && !measurement ? '計數中…' : (verdict?.zh ?? '未測光')}
-        </p>
-        <p className="verdict-en" data-testid="verdict-en">
-          {phase === 'reading' && !measurement ? 'READING' : (verdict?.en ?? 'Snap to meter')}
-        </p>
-        <div className="meters">
-          <div>
-            <span className="kicker" title="log2(N² / t) − log2(ISO / 100)">
-              EV<sub>100</sub>
+    <section className="meter" ref={ref} data-testid="lcd" data-lamps={lamps.lit} data-slots={lamps.slots}>
+      <div className={`lamp-bezel${phase === 'reading' ? ' is-busy' : ''}`} aria-hidden="true">
+        <div className="lamp-row">
+          {Array.from({ length: lamps.slots }, (_, index) => (
+            <span key={index} className={index < lamps.lit ? 'socket is-on' : 'socket'}>
+              <span className="diode" />
             </span>
-            <strong className="ev-num" data-testid="ev">
-              {evText}
-            </strong>
-          </div>
-          <div>
-            <span className="kicker" title="2.5 × 2^EV100">
-              LUX
-            </span>
-            <strong className="lux-num" data-testid="lux">
-              {luxText}
-            </strong>
-          </div>
+          ))}
         </div>
-        <div className="exif-vals">
-          <span data-testid="aperture">{formatAperture(measurement?.fNumber ?? null)}</span>
-          <span data-testid="shutter">{formatShutter(measurement?.exposureTime ?? null)}</span>
-          <span data-testid="iso">{formatIso(measurement?.iso ?? null)}</span>
-        </div>
-        <p className="hint">
-          {verdict ? verdict.hintZh : '撳下面影一張，即刻知道開邊檔閃光燈。'}
-          <span className="en" lang="en">
-            {verdict ? verdict.hintEn : 'Snap once. The meter says which flash setting to use.'}
-          </span>
-        </p>
-        <p className="basis" data-testid="basis">
-          {basis}
-        </p>
       </div>
+      <p className="status-label" data-testid="verdict" role="status" aria-live="polite">
+        {phase === 'reading' ? '測光中' : lamps.label}
+        {backlit ? (
+          <span className="badge" data-testid="backlit">
+            背光
+          </span>
+        ) : null}
+      </p>
+      {showReading && evText ? (
+        <p className="readout">
+          <span data-testid="ev">EV {evText}</span>
+          {luxText ? (
+            <>
+              {' · '}
+              <span data-testid="lux">{luxText}</span> lux
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {showReading && measurement && !measurement.exifMissing ? (
+        <p className="exif-line">
+          {measurement.fNumber ? <span data-testid="aperture">{formatAperture(measurement.fNumber)}</span> : null}
+          {measurement.exposureTime ? (
+            <span data-testid="shutter">{formatShutter(measurement.exposureTime).replace(/ s$/, '')}</span>
+          ) : null}
+          {measurement.iso ? <span data-testid="iso">{formatIso(measurement.iso)}</span> : null}
+        </p>
+      ) : null}
+      {missingExif ? (
+        <p className="warn-line" data-testid="exif-warn">
+          冇 EXIF，請用「相簿」
+        </p>
+      ) : null}
+      {canCalibrate ? (
+        <button type="button" className="jump" onClick={onCalibrate}>
+          + 校準
+        </button>
+      ) : null}
     </section>
   )
 })

@@ -73,9 +73,9 @@ export function useProfiles() {
     },
     saveCustom(name: string, flashMode: FlashMode): string | null {
       const trimmed = name.trim()
-      if (!trimmed) return '先打個相機名'
-      if ([...trimmed].length > 24) return '名太長（最多 24 個字）'
-      if (state.custom.length >= MAX_CUSTOM) return '最多儲存 8 個自訂相機'
+      if (!trimmed) return '未有名'
+      if ([...trimmed].length > 24) return '太長'
+      if (state.custom.length >= MAX_CUSTOM) return '已滿'
       setState((current) => addCustomProfile(current, trimmed, flashMode))
       return null
     },
