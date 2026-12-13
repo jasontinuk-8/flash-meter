@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { parseMeterQuery } from '../lib/query'
 import {
   MAX_CUSTOM,
   activeLabel,
@@ -29,8 +30,17 @@ function safeStorage(): Storage | null {
   }
 }
 
+function initialProfileState(): ProfileState {
+  const loaded = loadProfileState(safeStorage())
+  if (typeof window === 'undefined') return loaded
+  const profileId = parseMeterQuery(window.location.search).profileId
+  if (!profileId) return loaded
+  const match = listProfiles(loaded).find((profile) => profile.id.toLowerCase() === profileId.toLowerCase())
+  return match ? selectProfile(loaded, match.id) : loaded
+}
+
 export function useProfiles() {
-  const [state, setState] = useState<ProfileState>(() => loadProfileState(safeStorage()))
+  const [state, setState] = useState<ProfileState>(initialProfileState)
 
   useEffect(() => {
     const storage = safeStorage()

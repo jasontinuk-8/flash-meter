@@ -6,8 +6,10 @@ import { VerdictPanel } from './components/VerdictPanel'
 import { useCalibration } from './hooks/useCalibration'
 import { useProfiles } from './hooks/useProfiles'
 import type { CalibrationAdvice, CalibrationLabel } from './lib/calibrate'
+import { parseMeterQuery } from './lib/query'
 import { readPhoto } from './lib/readPhoto'
 import type { ProfileOption } from './lib/profiles'
+import type { Measurement } from './lib/types'
 
 const SHORT: Record<string, string> = {
   'camp-snap': 'Camp Snap',
@@ -20,13 +22,19 @@ function pillLabel(profile: ProfileOption): string {
   return SHORT[profile.id] ?? profile.label
 }
 
+function bootQuery() {
+  if (typeof window === 'undefined') return { measurement: null as Measurement | null, error: null as string | null, profileId: null as string | null }
+  return parseMeterQuery(window.location.search)
+}
+
 export function App() {
   const profiles = useProfiles()
   const calibration = useCalibration()
+  const [boot] = useState(bootQuery)
   const [tab, setTab] = useState<'meter' | 'calibrate' | 'settings'>('meter')
-  const [measurement, setMeasurement] = useState<Awaited<ReturnType<typeof readPhoto>> | null>(null)
+  const [measurement, setMeasurement] = useState<Measurement | null>(boot.measurement)
   const [phase, setPhase] = useState<'idle' | 'reading'>('idle')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(boot.error)
 
   const settings = profiles.settings
   const samples = calibration.samplesFor(profiles.activeId)
