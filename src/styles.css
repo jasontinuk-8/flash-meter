@@ -262,8 +262,7 @@ button { touch-action: manipulation; }
 .dock {
   flex: none;
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 8px;
+  grid-template-columns: 1fr;
   padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, #14110e, rgba(20, 17, 14, 0.94));
 }

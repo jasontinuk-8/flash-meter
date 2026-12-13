@@ -14,14 +14,16 @@ export const VerdictPanel = forwardRef<
     onCalibrate: () => void
   }
 >(function VerdictPanel({ measurement, settings, phase, onCalibrate }, ref) {
-  const verdict = measurement ? judgeMeasurement(measurement, settings) : null
-  const lamps = lampDisplay(settings.flashMode, phase === 'reading' && !measurement ? null : (verdict?.id ?? null))
   const showReading = Boolean(measurement && phase !== 'reading')
-  const evText = measurement?.ev100 == null ? null : formatEv(measurement.ev100)
-  const luxText = measurement?.lux == null ? null : formatLux(measurement.lux)
-  const backlit = Boolean(measurement?.luma?.backlit && showReading)
   const missingExif = Boolean(measurement?.exifMissing && showReading)
-  const canCalibrate = Boolean(measurement && measurement.ev100 !== null && measurement.source !== 'pixels' && showReading)
+  const verdict = showReading && measurement && !missingExif ? judgeMeasurement(measurement, settings) : null
+  const lamps = lampDisplay(settings.flashMode, missingExif || !showReading ? null : (verdict?.id ?? null))
+  const evText = missingExif || measurement?.ev100 == null ? null : formatEv(measurement.ev100)
+  const luxText = missingExif || measurement?.lux == null ? null : formatLux(measurement.lux)
+  const backlit = Boolean(measurement?.luma?.backlit && verdict)
+  const canCalibrate = Boolean(
+    showReading && measurement && !missingExif && measurement.ev100 !== null && measurement.source !== 'pixels',
+  )
 
   return (
     <section className="meter" ref={ref} data-testid="lcd" data-lamps={lamps.lit} data-slots={lamps.slots}>
@@ -34,14 +36,16 @@ export const VerdictPanel = forwardRef<
           ))}
         </div>
       </div>
-      <p className="status-label" data-testid="verdict" role="status" aria-live="polite">
-        {phase === 'reading' ? '測光中' : lamps.label}
-        {backlit ? (
-          <span className="badge" data-testid="backlit">
-            背光
-          </span>
-        ) : null}
-      </p>
+      {missingExif ? null : (
+        <p className="status-label" data-testid="verdict" role="status" aria-live="polite">
+          {phase === 'reading' ? '測光中' : lamps.label}
+          {backlit ? (
+            <span className="badge" data-testid="backlit">
+              背光
+            </span>
+          ) : null}
+        </p>
+      )}
       {showReading && evText ? (
         <p className="readout">
           <span data-testid="ev">EV {evText}</span>
@@ -63,7 +67,7 @@ export const VerdictPanel = forwardRef<
         </p>
       ) : null}
       {missingExif ? (
-        <p className="warn-line" data-testid="exif-warn">
+        <p className="warn-line" data-testid="exif-warn" role="status">
           冇 EXIF，請用「相簿」
         </p>
       ) : null}

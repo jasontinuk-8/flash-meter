@@ -54,7 +54,7 @@ export function App() {
   }
 
   function logSample(label: CalibrationLabel) {
-    if (!measurement || measurement.ev100 === null || measurement.source === 'pixels') return
+    if (!measurement || measurement.exifMissing || measurement.ev100 === null || measurement.source === 'pixels') return
     calibration.add(profiles.activeId, {
       ev100: measurement.ev100,
       label,

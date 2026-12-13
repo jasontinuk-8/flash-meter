@@ -69,27 +69,28 @@ export async function readPhoto(file: Blob): Promise<Measurement> {
 
   try {
     const derived = deriveEv(tags)
+    const exposure = derived?.source === 'exposure' ? derived : null
     let luma: LumaStats | null = null
-    if (bitmap) {
+    if (exposure && bitmap) {
       try {
         luma = await sampleBitmap(bitmap)
       } catch {
         luma = null
       }
     }
-    if (!derived && !luma) throw new MeterError(UNREADABLE)
+    if (!exposure && !bitmap) throw new MeterError(UNREADABLE)
     return {
       id: newId(),
       at: Date.now(),
-      ev100: derived?.ev100 ?? null,
-      lux: derived?.lux ?? null,
-      source: derived?.source ?? 'pixels',
-      fNumber: tags.fNumber,
-      exposureTime: tags.exposureTime,
-      iso: tags.iso,
-      brightnessValue: tags.brightnessValue,
+      ev100: exposure?.ev100 ?? null,
+      lux: exposure?.lux ?? null,
+      source: exposure ? 'exposure' : 'pixels',
+      fNumber: exposure ? tags.fNumber : null,
+      exposureTime: exposure ? tags.exposureTime : null,
+      iso: exposure ? tags.iso : null,
+      brightnessValue: exposure ? tags.brightnessValue : null,
       luma,
-      exifMissing: derived === null,
+      exifMissing: exposure === null,
     }
   } finally {
     bitmap?.close()

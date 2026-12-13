@@ -111,15 +111,12 @@ describe('dual flash recommendations', () => {
     expect(recommendFromPixels(50, true, 'dual')).toBe('low')
   })
 
-  it('judges a dual-flash profile without treating brightness value as stripped EXIF', () => {
+  it('judges dual flash from exposure EXIF and ignores pixel or brightness-only readings', () => {
     const lowFlash = judgeMeasurement({ ev100: 8.2, source: 'exposure', luma: flat(40) }, dual)
     expect(lowFlash).toMatchObject({ id: 'low', approximate: false, en: 'Flash LOW' })
-    const bright = judgeMeasurement({ ev100: 10.4, source: 'brightness', luma: flat(40, true) }, dual)
-    expect(bright.id).toBe('backlit')
-    expect(bright.approximate).toBe(false)
-    const stripped = judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(18) }, dual)
-    expect(stripped.id).toBe('high')
-    expect(stripped.approximate).toBe(true)
+    expect(judgeMeasurement({ ev100: 10.4, source: 'brightness', luma: flat(40, true) }, dual)).toBeNull()
+    expect(judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(18) }, dual)).toBeNull()
+    expect(judgeMeasurement({ ev100: 8, source: 'pixels', luma: flat(200, true) }, dual)).toBeNull()
   })
 })
 
@@ -143,24 +140,23 @@ describe('judgeMeasurement', () => {
     backlit,
   })
 
-  it('keeps an EXIF reading exact and a stripped photo approximate', () => {
+  it('keeps an EXIF reading exact', () => {
     const metered = judgeMeasurement(
       { ev100: 10.2, source: 'exposure', luma: { ...flat(40), upper: 180, backlit: true } },
       CAMP,
     )
-    expect(metered.id).toBe('backlit')
-    expect(metered.approximate).toBe(false)
+    expect(metered?.id).toBe('backlit')
+    expect(metered?.approximate).toBe(false)
+  })
 
-    const stripped = judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(18) }, CAMP)
-    expect(stripped.id).toBe('very-dark')
-    expect(stripped.approximate).toBe(true)
-    expect(stripped.hintZh).toContain('畫面亮度估算')
+  it('gives no verdict, EV, or lux when the photo has no exposure EXIF', () => {
+    expect(judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(18) }, CAMP)).toBeNull()
+    expect(judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(220, true) }, CAMP)).toBeNull()
+    expect(judgeMeasurement({ ev100: 12, source: 'pixels', luma: flat(220) }, CAMP)).toBeNull()
     expect(describeVerdict('off', true).hintEn).toContain('Pixel estimate only.')
   })
 
-  it('does not treat a BrightnessValue reading as stripped EXIF', () => {
-    const verdict = judgeMeasurement({ ev100: 9.5, source: 'brightness', luma: flat(40) }, CAMP)
-    expect(verdict.id).toBe('off')
-    expect(verdict.approximate).toBe(false)
+  it('does not light the lamps from BrightnessValue alone', () => {
+    expect(judgeMeasurement({ ev100: 9.5, source: 'brightness', luma: flat(40) }, CAMP)).toBeNull()
   })
 })

@@ -29,7 +29,12 @@ const LABEL_TEXT: Record<CalibrationLabel, string> = {
 }
 
 function canLog(measurement: Measurement | null): measurement is Measurement & { ev100: number } {
-  return measurement !== null && measurement.ev100 !== null && measurement.source !== 'pixels'
+  return (
+    measurement !== null &&
+    !measurement.exifMissing &&
+    measurement.ev100 !== null &&
+    measurement.source !== 'pixels'
+  )
 }
 
 export function CalibrateCard({
