@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react'
+import {
+  BUILTIN_PROFILES,
+  MAX_CUSTOM,
+  activeLabel,
+  activeThreshold,
+  addCustomProfile,
+  clearOverride,
+  isBuiltinOverridden,
+  listProfiles,
+  loadProfileState,
+  removeCustomProfile,
+  saveProfileState,
+  selectProfile,
+  withThreshold,
+  type ProfileOption,
+  type ProfileState,
+} from '../lib/profiles'
+
+function safeStorage(): Storage | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    return localStorage
+  } catch {
+    return null
+  }
+}
+
+export function useProfiles() {
+  const [state, setState] = useState<ProfileState>(() => loadProfileState(safeStorage()))
+
+  useEffect(() => {
+    const storage = safeStorage()
+    if (!storage) return
+    try {
+      saveProfileState(storage, state)
+    } catch {
+      /* Private mode can reject writes. The session still keeps the choice. */
+    }
+  }, [state])
+
+  const activeBuiltin = BUILTIN_PROFILES.find((profile) => profile.id === state.activeId)
+
+  return {
+    threshold: activeThreshold(state),
+    activeLabel: activeLabel(state),
+    options: listProfiles(state) satisfies ProfileOption[],
+    activeId: state.activeId,
+    overridden: isBuiltinOverridden(state),
+    defaultThreshold: activeBuiltin?.threshold ?? null,
+    customCount: state.custom.length,
+    select(id: string) {
+      setState((current) => selectProfile(current, id))
+    },
+    setThreshold(value: number) {
+      setState((current) => withThreshold(current, value))
+    },
+    saveCustom(name: string): string | null {
+      const trimmed = name.trim()
+      if (!trimmed) return '先打個相機名'
+      if ([...trimmed].length > 24) return '名太長（最多 24 個字）'
+      if (state.custom.length >= MAX_CUSTOM) return '最多儲存 8 個自訂相機'
+      setState((current) => addCustomProfile(current, trimmed))
+      return null
+    },
+    removeCustom(id: string) {
+      setState((current) => removeCustomProfile(current, id))
+    },
+    resetThreshold() {
+      setState((current) => clearOverride(current))
+    },
+  }
+}

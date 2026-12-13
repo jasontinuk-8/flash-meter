@@ -1,0 +1,32 @@
+{
+  "name": "閃光測光 Flash Meter",
+  "short_name": "閃光測光",
+  "description": "用 iPhone 相機為冇畫面嘅菲林相機同 Camp Snap 度光，決定開唔開閃光燈。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1c1814",
+  "theme_color": "#1c1814",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
