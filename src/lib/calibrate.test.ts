@@ -96,9 +96,12 @@ describe('calibration thresholds', () => {
     const advice = adviseThresholds([sample('a', 'low', 5.3)], 'dual', CAMP)
     expect(snapThreshold(5.3 - 0.5)).toBe(5)
     expect(advice.low.value).toBe(10)
+    expect(advice.low.partial).toBe(false)
     expect(advice.high?.value).toBe(5)
+    expect(advice.high?.value).not.toBe(5.5)
     expect(advice.high?.partial).toBe(true)
-    expect(advice.low.value !== CAMP.lowThresholdEv || advice.high?.value !== CAMP.highThresholdEv).toBe(true)
+    const differs = advice.low.value !== CAMP.lowThresholdEv || advice.high?.value !== CAMP.highThresholdEv
+    expect(differs).toBe(true)
   })
 
   it('lowers the off cutoff for one off sample and raises the high cutoff for one high sample', () => {

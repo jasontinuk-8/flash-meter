@@ -13,14 +13,20 @@ function hash(input: string): string {
 function renderServiceWorker(assets: string[]): string {
   const version = hash(assets.join('|'))
   return `const CACHE='flash-meter-${version}';
-const ASSETS=${JSON.stringify(assets)};
+const ASSETS=${JSON.stringify(assets.filter((url) => url !== './'))};
+function usable(response){
+  if(!response||!response.ok) return false;
+  if(response.headers.get('content-length')==='0') return false;
+  return true;
+}
 self.addEventListener('install',(event)=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
-    await Promise.all(ASSETS.map(async(url)=>{
+    const index=new URL('./index.html', self.registration.scope).href;
+    await Promise.all([index, ...ASSETS].map(async(url)=>{
       try{
         const response=await fetch(url);
-        if(response.ok) await cache.put(url,response);
+        if(usable(response)) await cache.put(url,response);
       }catch{/* optional shell file */}
     }));
     await self.skipWaiting();
@@ -38,23 +44,26 @@ self.addEventListener('fetch',(event)=>{
   if(request.method!=='GET') return;
   const url=new URL(request.url);
   if(url.origin!==self.location.origin) return;
+  const index=new URL('./index.html', self.registration.scope).href;
   event.respondWith((async()=>{
     try{
-      const response=await fetch(request);
-      if(response.ok){
+      let response=await fetch(request);
+      if(!usable(response) && request.mode==='navigate'){
+        response=await fetch(index);
+      }
+      if(usable(response)){
         const cache=await caches.open(CACHE);
-        cache.put(request,response.clone()).catch(()=>{});
+        cache.put(request.mode==='navigate'?index:request, response.clone()).catch(()=>{});
+        return response;
       }
-      return response;
-    }catch(error){
-      const cached=await caches.match(request);
-      if(cached) return cached;
-      if(request.mode==='navigate'){
-        const home=await caches.match('./')||await caches.match('./index.html');
-        if(home) return home;
-      }
-      throw error;
+    }catch{/* fall through to cache */}
+    const cached=await caches.match(request);
+    if(usable(cached)) return cached;
+    if(request.mode==='navigate'){
+      const home=await caches.match(index);
+      if(usable(home)) return home;
     }
+    return new Response('Offline',{status:504});
   })());
 });
 `

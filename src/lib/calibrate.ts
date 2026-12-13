@@ -265,49 +265,19 @@ function numberedCutoff(value: number, partial: boolean, noteZh: string): Cutoff
   }
 }
 
-/**
- * Move the OFF/LOW (or single) cutoff.
- * Darkest off sample below it pulls it down. Brightest low/on sample at or above it pushes it up.
- */
-function adjustLowCutoff(current: number, off: number[], darker: number[]): { value: number; moved: boolean } {
-  let next = snapThreshold(current)
-  let moved = false
-  if (off.length > 0) {
-    const darkest = Math.min(...off)
-    if (darkest < next) {
-      next = snapThreshold(darkest - THRESHOLD_GAP)
-      moved = true
-    }
-  }
-  if (darker.length > 0) {
-    const brightest = Math.max(...darker)
-    if (brightest >= next) {
-      next = snapThreshold(brightest + THRESHOLD_GAP)
-      moved = true
-    }
-  }
-  return { value: next, moved }
+function round1(value: number): number {
+  return Math.round(value * 10) / 10
 }
 
-/** Move the LOW/HIGH cutoff. Darkest low sample below it pulls it down. Brightest high sample at or above it pushes it up. */
-function adjustHighCutoff(current: number, low: number[], high: number[]): { value: number; moved: boolean } {
-  let next = snapThreshold(current)
-  let moved = false
-  if (low.length > 0) {
-    const darkest = Math.min(...low)
-    if (darkest < next) {
-      next = snapThreshold(darkest - THRESHOLD_GAP)
-      moved = true
-    }
-  }
-  if (high.length > 0) {
-    const brightest = Math.max(...high)
-    if (brightest >= next) {
-      next = snapThreshold(brightest + THRESHOLD_GAP)
-      moved = true
-    }
-  }
-  return { value: next, moved }
+function dualBand(ev: number, low: number, high: number): 'off' | 'low' | 'high' {
+  const reading = round1(ev)
+  if (reading >= round1(low)) return 'off'
+  if (reading >= round1(high)) return 'low'
+  return 'high'
+}
+
+function singleBand(ev: number, low: number): 'off' | 'on' {
+  return round1(ev) >= round1(low) ? 'off' : 'on'
 }
 
 function separateMidpoints(lowCut: CutoffEstimate, highCut: CutoffEstimate): { low: CutoffEstimate; high: CutoffEstimate } {
@@ -333,10 +303,21 @@ export function adviseThresholds(
     if (midpoint.value !== null || !current || (off.length === 0 && on.length === 0)) {
       return { flashMode, low: midpoint, high: null }
     }
-    const nudged = adjustLowCutoff(current.lowThresholdEv, off, on)
+    let lowValue = snapThreshold(current.lowThresholdEv)
+    let moved = false
+    for (const ev of off) {
+      if (singleBand(ev, lowValue) === 'off') continue
+      lowValue = snapThreshold(ev - THRESHOLD_GAP)
+      moved = true
+    }
+    for (const ev of on) {
+      if (singleBand(ev, lowValue) === 'on') continue
+      lowValue = snapThreshold(ev + THRESHOLD_GAP)
+      moved = true
+    }
     return {
       flashMode,
-      low: numberedCutoff(nudged.value, true, '估算'),
+      low: numberedCutoff(lowValue, moved, moved ? '估算' : ''),
       high: null,
     }
   }
@@ -359,24 +340,44 @@ export function adviseThresholds(
     return { flashMode, low: lowCut, high: highCut }
   }
 
-  const lowNudge = lowCut.value === null ? adjustLowCutoff(current.lowThresholdEv, off, low) : null
-  const highNudge = highCut.value === null ? adjustHighCutoff(current.highThresholdEv, low, high) : null
-  let lowValue = lowCut.value ?? lowNudge?.value ?? snapThreshold(current.lowThresholdEv)
-  let highValue = highCut.value ?? highNudge?.value ?? snapThreshold(current.highThresholdEv)
-  const raisedHigh = highNudge?.moved === true && highValue > snapThreshold(current.highThresholdEv)
-  const loweredLow = lowNudge?.moved === true && lowValue < snapThreshold(current.lowThresholdEv)
-  const paired = enforceGap(lowValue, highValue, raisedHigh && !loweredLow ? 'high' : 'low')
-  lowValue = paired.low
-  highValue = paired.high
+  let lowValue = lowCut.value ?? snapThreshold(current.lowThresholdEv)
+  let highValue = highCut.value ?? snapThreshold(current.highThresholdEv)
+  let lowMoved = false
+  let highMoved = false
   if (lowCut.value === null) {
-    lowCut = numberedCutoff(lowValue, true, '估算')
-  } else if (lowCut.value !== lowValue) {
-    lowCut = { ...lowCut, value: lowValue }
+    for (const ev of off) {
+      if (dualBand(ev, lowValue, highValue) === 'off') continue
+      lowValue = snapThreshold(ev - THRESHOLD_GAP)
+      lowMoved = true
+    }
+    for (const ev of low) {
+      if (dualBand(ev, lowValue, highValue) !== 'off') continue
+      lowValue = snapThreshold(ev + THRESHOLD_GAP)
+      lowMoved = true
+    }
   }
   if (highCut.value === null) {
-    highCut = numberedCutoff(highValue, true, '估算')
-  } else if (highCut.value !== highValue) {
-    highCut = { ...highCut, value: highValue }
+    for (const ev of low) {
+      if (dualBand(ev, lowValue, highValue) !== 'high') continue
+      highValue = snapThreshold(ev - THRESHOLD_GAP)
+      highMoved = true
+    }
+    for (const ev of high) {
+      if (dualBand(ev, lowValue, highValue) === 'high') continue
+      highValue = snapThreshold(ev + THRESHOLD_GAP)
+      highMoved = true
+    }
   }
+  if (lowValue - highValue < THRESHOLD_GAP) {
+    const paired = enforceGap(lowValue, highValue, highMoved && !lowMoved ? 'high' : 'low')
+    if (paired.low !== lowValue) lowMoved = true
+    if (paired.high !== highValue) highMoved = true
+    lowValue = paired.low
+    highValue = paired.high
+  }
+  if (lowCut.value === null) lowCut = numberedCutoff(lowValue, lowMoved, lowMoved ? '估算' : '')
+  else if (lowCut.value !== lowValue) lowCut = { ...lowCut, value: lowValue }
+  if (highCut.value === null) highCut = numberedCutoff(highValue, highMoved, highMoved ? '估算' : '')
+  else if (highCut.value !== highValue) highCut = { ...highCut, value: highValue }
   return { flashMode, low: lowCut, high: highCut }
 }

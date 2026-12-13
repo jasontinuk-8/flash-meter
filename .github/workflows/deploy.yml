@@ -26,13 +26,19 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install and build
-        run: npm ci && npm run build
+        run: |
+          npm ci && npm run build
+          test -s dist/index.html
+          sed -i 's|="\./|="/flash-meter/|g' dist/index.html
+          cp dist/index.html dist/404.html
+          grep -q '/flash-meter/assets/' dist/index.html
+          test -s dist/404.html
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist/
 
   deploy:
     needs: build

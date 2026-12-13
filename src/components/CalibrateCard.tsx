@@ -74,7 +74,6 @@ export function CalibrateCard({
   const lowChanges = advice.low.value !== null && advice.low.value !== settings.lowThresholdEv
   const highChanges = advice.high?.value != null && advice.high.value !== settings.highThresholdEv
   const canApply = lowChanges || highChanges
-  const flag = advice.low.overlap || advice.high?.overlap ? '重疊' : advice.low.partial || advice.high?.partial ? '估算' : ''
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -151,11 +150,14 @@ export function CalibrateCard({
         <p>
           {settings.flashMode === 'dual' ? '低檔' : '門檻'}{' '}
           <strong>{advice.low.value === null ? '—' : `EV ${advice.low.value.toFixed(1)}`}</strong>
-          {flag ? <span className="badge">{flag}</span> : null}
+          {advice.low.overlap ? <span className="badge">重疊</span> : null}
+          {advice.low.partial ? <span className="badge">估算</span> : null}
         </p>
         {settings.flashMode === 'dual' ? (
           <p>
             高檔 <strong>{advice.high?.value == null ? '—' : `EV ${advice.high.value.toFixed(1)}`}</strong>
+            {advice.high?.overlap ? <span className="badge">重疊</span> : null}
+            {advice.high?.partial ? <span className="badge">估算</span> : null}
           </p>
         ) : null}
         <button
