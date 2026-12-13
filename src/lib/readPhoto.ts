@@ -41,32 +41,7 @@ async function decodeBitmap(file: Blob): Promise<ImageBitmap | null> {
   }
 }
 
-function canvasToBlob(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob> {
-  if (canvas instanceof OffscreenCanvas) {
-    return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.74 })
-  }
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob)
-        else reject(new Error('thumbnail'))
-      },
-      'image/jpeg',
-      0.74,
-    )
-  })
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('thumbnail'))
-    reader.readAsDataURL(blob)
-  })
-}
-
-async function sampleBitmap(bitmap: ImageBitmap): Promise<{ luma: LumaStats; thumbnailUrl: string }> {
+async function sampleBitmap(bitmap: ImageBitmap): Promise<LumaStats> {
   const { w, h } = scaledSize(bitmap.width, bitmap.height, 192)
   const canvas = makeCanvas(w, h)
   const context = canvas.getContext('2d', { willReadFrequently: true }) as
@@ -77,9 +52,7 @@ async function sampleBitmap(bitmap: ImageBitmap): Promise<{ luma: LumaStats; thu
   context.imageSmoothingEnabled = true
   context.drawImage(bitmap, 0, 0, w, h)
   const pixels = context.getImageData(0, 0, w, h)
-  const luma = analyzeLuma(pixels.data, w, h)
-  const thumbnailUrl = await blobToDataUrl(await canvasToBlob(canvas))
-  return { luma, thumbnailUrl }
+  return analyzeLuma(pixels.data, w, h)
 }
 
 function newId(): string {
@@ -97,15 +70,11 @@ export async function readPhoto(file: Blob): Promise<Measurement> {
   try {
     const derived = deriveEv(tags)
     let luma: LumaStats | null = null
-    let thumbnailUrl: string | null = null
     if (bitmap) {
       try {
-        const sampled = await sampleBitmap(bitmap)
-        luma = sampled.luma
-        thumbnailUrl = sampled.thumbnailUrl
+        luma = await sampleBitmap(bitmap)
       } catch {
         luma = null
-        thumbnailUrl = null
       }
     }
     if (!derived && !luma) throw new MeterError(UNREADABLE)
@@ -120,7 +89,6 @@ export async function readPhoto(file: Blob): Promise<Measurement> {
       iso: tags.iso,
       brightnessValue: tags.brightnessValue,
       luma,
-      thumbnailUrl,
       exifMissing: derived === null,
     }
   } finally {

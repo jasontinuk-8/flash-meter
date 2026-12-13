@@ -30,6 +30,14 @@ export function formatIso(iso: number | null): string {
   return `ISO ${Math.round(iso)}`
 }
 
+export function formatExifSummary(tags: {
+  fNumber: number | null
+  exposureTime: number | null
+  iso: number | null
+}): string {
+  return `${formatAperture(tags.fNumber)} · ${formatShutter(tags.exposureTime)} · ${formatIso(tags.iso)}`
+}
+
 export function formatTime(at: number): string {
   return new Date(at).toLocaleTimeString('zh-HK', {
     hour: '2-digit',

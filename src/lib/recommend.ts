@@ -5,7 +5,7 @@ export const PIXEL_VERY_DARK = 42
 export const PIXEL_DIM = 100
 export const PIXEL_BACKLIT_MIN_MEAN = 80
 
-export type VerdictId = 'off' | 'on' | 'very-dark' | 'backlit'
+export type VerdictId = 'off' | 'on' | 'very-dark' | 'backlit' | 'low' | 'high'
 export type VerdictTone = 'ok' | 'warn' | 'danger' | 'fill'
 
 export interface Verdict {
@@ -47,6 +47,20 @@ const COPY: Record<VerdictId, Omit<Verdict, 'id' | 'approximate'>> = {
     hintZh: '背景夠光，主體偏暗。開閃光燈補光。',
     hintEn: 'Overall light is OK. The subject needs fill.',
   },
+  low: {
+    tone: 'warn',
+    zh: '建議開低檔閃光燈',
+    en: 'Flash LOW',
+    hintZh: '場景偏暗，低檔閃光已經夠。',
+    hintEn: 'Dim scene. Low flash is enough.',
+  },
+  high: {
+    tone: 'danger',
+    zh: '建議開高檔閃光燈',
+    en: 'Flash HIGH',
+    hintZh: '主體保持大約 1–3 米。太遠閃光燈照唔到。',
+    hintEn: 'Keep the subject within about 1–3 m.',
+  },
 }
 
 function round1(value: number): number {
@@ -68,7 +82,48 @@ export function recommendFromEv(ev100: number, threshold: number, backlit: boole
   return 'off'
 }
 
-export function recommendFromPixels(meanLuma: number, backlit: boolean): VerdictId {
+export interface FlashCutoffs {
+  flashMode: 'single' | 'dual'
+  lowThresholdEv: number
+  highThresholdEv: number
+}
+
+/**
+ * Dual flash: OFF at or above the low cutoff, LOW between the cutoffs, HIGH below the high cutoff.
+ * Fill-flash only replaces OFF, when the scene is already bright enough and the subject is backlit.
+ */
+export function recommendDual(
+  ev100: number,
+  lowThresholdEv: number,
+  highThresholdEv: number,
+  backlit: boolean,
+): VerdictId {
+  const ev = round1(ev100)
+  const lowCut = round1(lowThresholdEv)
+  const highCut = round1(highThresholdEv)
+  if (ev >= lowCut) return backlit ? 'backlit' : 'off'
+  if (ev >= highCut) return 'low'
+  return 'high'
+}
+
+export function recommendFlash(ev100: number, settings: FlashCutoffs, backlit: boolean): VerdictId {
+  if (settings.flashMode === 'dual') {
+    return recommendDual(ev100, settings.lowThresholdEv, settings.highThresholdEv, backlit)
+  }
+  return recommendFromEv(ev100, settings.lowThresholdEv, backlit)
+}
+
+export function recommendFromPixels(
+  meanLuma: number,
+  backlit: boolean,
+  flashMode: 'single' | 'dual' = 'single',
+): VerdictId {
+  if (flashMode === 'dual') {
+    if (meanLuma < PIXEL_VERY_DARK) return 'high'
+    if (backlit && meanLuma >= PIXEL_BACKLIT_MIN_MEAN) return 'backlit'
+    if (meanLuma < PIXEL_DIM) return 'low'
+    return 'off'
+  }
   if (meanLuma < PIXEL_VERY_DARK) return 'very-dark'
   if (backlit && meanLuma >= PIXEL_BACKLIT_MIN_MEAN) return 'backlit'
   if (meanLuma < PIXEL_DIM) return 'on'

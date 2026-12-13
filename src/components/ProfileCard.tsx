@@ -1,35 +1,51 @@
 import { useState, type FormEvent } from 'react'
-import { THRESHOLD_MAX, THRESHOLD_MIN, THRESHOLD_STEP, type ProfileOption } from '../lib/profiles'
+import {
+  THRESHOLD_MAX,
+  THRESHOLD_MIN,
+  THRESHOLD_STEP,
+  type FlashMode,
+  type ProfileOption,
+} from '../lib/profiles'
 
 export function ProfileCard({
   options,
   activeId,
-  threshold,
+  flashMode,
+  lowThresholdEv,
+  highThresholdEv,
   overridden,
-  defaultThreshold,
+  defaultLow,
+  defaultHigh,
   onSelect,
-  onThreshold,
+  onLow,
+  onHigh,
   onSave,
   onDelete,
   onReset,
 }: {
   options: ProfileOption[]
   activeId: string
-  threshold: number
+  flashMode: FlashMode
+  lowThresholdEv: number
+  highThresholdEv: number
   overridden: boolean
-  defaultThreshold: number | null
+  defaultLow: number | null
+  defaultHigh: number | null
   onSelect: (id: string) => void
-  onThreshold: (value: number) => void
-  onSave: (name: string) => string | null
+  onLow: (value: number) => void
+  onHigh: (value: number) => void
+  onSave: (name: string, flashMode: FlashMode) => string | null
   onDelete: (id: string) => void
   onReset: () => void
 }) {
   const [name, setName] = useState('')
+  const [mode, setMode] = useState<FlashMode>(flashMode)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const dual = flashMode === 'dual'
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const message = onSave(name)
+    const message = onSave(name, mode)
     if (message) {
       setSaveError(message)
       return
@@ -54,7 +70,11 @@ export function ProfileCard({
               onClick={() => onSelect(profile.id)}
             >
               <span>{profile.label}</span>
-              <small>EV {profile.threshold.toFixed(1)}</small>
+              <small>
+                {profile.flashMode === 'dual'
+                  ? `兩段 ${profile.lowThresholdEv.toFixed(1)} / ${profile.highThresholdEv.toFixed(1)}`
+                  : `單段 EV ${profile.lowThresholdEv.toFixed(1)}`}
+              </small>
             </button>
             {profile.builtIn ? null : (
               <button
@@ -71,12 +91,12 @@ export function ProfileCard({
       </div>
       <div className="slider-head">
         <label htmlFor="threshold">
-          開閃門檻
+          {dual ? '低檔門檻' : '開閃門檻'}
           <span className="en" lang="en">
-            Flash cutoff
+            {dual ? 'OFF / LOW' : 'Flash cutoff'}
           </span>
         </label>
-        <strong data-testid="threshold">EV {threshold.toFixed(1)}</strong>
+        <strong data-testid="threshold">EV {lowThresholdEv.toFixed(1)}</strong>
       </div>
       <input
         id="threshold"
@@ -85,20 +105,58 @@ export function ProfileCard({
         min={THRESHOLD_MIN}
         max={THRESHOLD_MAX}
         step={THRESHOLD_STEP}
-        value={threshold}
-        aria-valuetext={`EV ${threshold.toFixed(1)}`}
-        onChange={(event) => onThreshold(Number(event.target.value))}
+        value={lowThresholdEv}
+        aria-valuetext={`EV ${lowThresholdEv.toFixed(1)}`}
+        onChange={(event) => onLow(Number(event.target.value))}
       />
+      {dual ? (
+        <>
+          <div className="slider-head">
+            <label htmlFor="high-threshold">
+              高檔門檻
+              <span className="en" lang="en">
+                LOW / HIGH
+              </span>
+            </label>
+            <strong data-testid="high-threshold">EV {highThresholdEv.toFixed(1)}</strong>
+          </div>
+          <input
+            id="high-threshold"
+            className="slider"
+            type="range"
+            min={THRESHOLD_MIN}
+            max={THRESHOLD_MAX}
+            step={THRESHOLD_STEP}
+            value={highThresholdEv}
+            aria-valuetext={`EV ${highThresholdEv.toFixed(1)}`}
+            onChange={(event) => onHigh(Number(event.target.value))}
+          />
+        </>
+      ) : null}
       <div className="slider-scale">
         <span>5.0 寬鬆</span>
         <span>13.0 易開閃</span>
       </div>
-      <p className="panel-note">門檻越高，越容易叫你開閃。即棄機 ISO 400 寬容度低，所以門檻高啲。</p>
-      {overridden && defaultThreshold !== null ? (
+      <p className="panel-note">
+        {dual
+          ? '高過低檔門檻就唔使閃，中間開低檔，低過高檔門檻就開高檔。高檔一定要比低檔暗至少 0.5 EV。'
+          : '門檻越高，越容易叫你開閃。即棄機 ISO 400 寬容度低，所以門檻高啲。'}
+      </p>
+      {overridden && defaultLow !== null ? (
         <button type="button" className="text-btn" onClick={onReset}>
-          回復預設 EV {defaultThreshold.toFixed(1)}
+          {dual && defaultHigh !== null
+            ? `回復預設 低 EV ${defaultLow.toFixed(1)} / 高 EV ${defaultHigh.toFixed(1)}`
+            : `回復預設 EV ${defaultLow.toFixed(1)}`}
         </button>
       ) : null}
+      <div className="mode-pick" role="group" aria-label="自訂相機閃燈段數">
+        <button type="button" aria-pressed={mode === 'single'} onClick={() => setMode('single')}>
+          單段閃
+        </button>
+        <button type="button" aria-pressed={mode === 'dual'} onClick={() => setMode('dual')}>
+          兩段閃
+        </button>
+      </div>
       <form className="name-row" onSubmit={submit}>
         <input
           type="text"

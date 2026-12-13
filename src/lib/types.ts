@@ -27,6 +27,5 @@ export interface Measurement {
   iso: number | null
   brightnessValue: number | null
   luma: LumaStats | null
-  thumbnailUrl: string | null
   exifMissing: boolean
 }

@@ -5,6 +5,8 @@ import {
   PIXEL_VERY_DARK,
   VERY_DARK_MARGIN,
   describeVerdict,
+  recommendDual,
+  recommendFlash,
   recommendFromEv,
   recommendFromPixels,
   verdictCopy,
@@ -55,6 +57,69 @@ describe('flash recommendation thresholds', () => {
     expect(recommendFromEv(8, 8, false)).toBe('off')
     expect(recommendFromEv(5.5, 8, false)).toBe('on')
     expect(recommendFromEv(5.4, 8, false)).toBe('very-dark')
+  })
+})
+
+describe('dual flash recommendations', () => {
+  const low = 10
+  const high = 7.5
+  const dual = { flashMode: 'dual' as const, lowThresholdEv: low, highThresholdEv: high }
+  const flat = (mean: number, backlit = false) => ({
+    mean,
+    center: mean,
+    upper: mean,
+    outer: mean,
+    backlit,
+  })
+
+  it('names the three dual-flash verdicts', () => {
+    expect(verdictCopy('off')).toEqual({ zh: '唔使開閃光燈', en: 'Flash OFF' })
+    expect(verdictCopy('low')).toEqual({ zh: '建議開低檔閃光燈', en: 'Flash LOW' })
+    expect(verdictCopy('high')).toEqual({ zh: '建議開高檔閃光燈', en: 'Flash HIGH' })
+    expect(describeVerdict('high', false).hintZh).toContain('1–3 米')
+    expect(describeVerdict('high', false).hintEn).toContain('1–3 m')
+  })
+
+  it('splits OFF, LOW, and HIGH on the two cutoffs', () => {
+    expect(recommendDual(10, low, high, false)).toBe('off')
+    expect(recommendDual(9.95, low, high, false)).toBe('off')
+    expect(recommendDual(9.94, low, high, false)).toBe('low')
+    expect(recommendDual(7.5, low, high, false)).toBe('low')
+    expect(recommendDual(7.45, low, high, false)).toBe('low')
+    expect(recommendDual(7.44, low, high, false)).toBe('high')
+    expect(recommendDual(4, low, high, false)).toBe('high')
+  })
+
+  it('warns about backlight only when the scene is already in the OFF band', () => {
+    expect(recommendDual(10, low, high, true)).toBe('backlit')
+    expect(recommendDual(11, low, high, true)).toBe('backlit')
+    expect(recommendDual(9, low, high, true)).toBe('low')
+    expect(recommendDual(6, low, high, true)).toBe('high')
+  })
+
+  it('keeps a single-flash profile on the on/off cutoff', () => {
+    expect(recommendFlash(11, { flashMode: 'single', lowThresholdEv: 11, highThresholdEv: 8.5 }, false)).toBe('off')
+    expect(recommendFlash(10.9, { flashMode: 'single', lowThresholdEv: 11, highThresholdEv: 8.5 }, false)).toBe('on')
+    expect(recommendFlash(9, dual, false)).toBe('low')
+  })
+
+  it('maps a missing-EXIF frame onto the same three bands', () => {
+    expect(recommendFromPixels(PIXEL_VERY_DARK - 1, false, 'dual')).toBe('high')
+    expect(recommendFromPixels(70, false, 'dual')).toBe('low')
+    expect(recommendFromPixels(PIXEL_DIM, false, 'dual')).toBe('off')
+    expect(recommendFromPixels(160, true, 'dual')).toBe('backlit')
+    expect(recommendFromPixels(50, true, 'dual')).toBe('low')
+  })
+
+  it('judges a dual-flash profile without treating brightness value as stripped EXIF', () => {
+    const lowFlash = judgeMeasurement({ ev100: 8.2, source: 'exposure', luma: flat(40) }, dual)
+    expect(lowFlash).toMatchObject({ id: 'low', approximate: false, en: 'Flash LOW' })
+    const bright = judgeMeasurement({ ev100: 10.4, source: 'brightness', luma: flat(40, true) }, dual)
+    expect(bright.id).toBe('backlit')
+    expect(bright.approximate).toBe(false)
+    const stripped = judgeMeasurement({ ev100: null, source: 'pixels', luma: flat(18) }, dual)
+    expect(stripped.id).toBe('high')
+    expect(stripped.approximate).toBe(true)
   })
 })
 

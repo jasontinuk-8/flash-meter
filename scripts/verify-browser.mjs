@@ -59,18 +59,17 @@ assert((await page.getByTestId('pick-input').getAttribute('capture')) === null, 
 
 await page.getByTestId('pick-input').setInputFiles('/tmp/meter-exif.jpg')
 await page.getByTestId('ev').filter({ hasText: '7.6' }).waitFor()
-assert((await page.getByTestId('verdict').innerText()).includes('建議開閃光燈'), 'expected flash on')
-assert((await page.getByTestId('verdict-en').innerText()).includes('Flash ON'), 'expected Flash ON')
+assert((await page.getByTestId('verdict').innerText()).includes('建議開低檔閃光燈'), 'expected flash low')
+assert((await page.getByTestId('verdict-en').innerText()).includes('Flash LOW'), 'expected Flash LOW')
 assert((await page.getByTestId('lux').innerText()).trim() === '500', 'expected 500 lux')
 assert((await page.getByTestId('aperture').innerText()).includes('f/2.0'), 'aperture')
 assert((await page.getByTestId('shutter').innerText()).includes('1/100'), 'shutter')
 assert((await page.getByTestId('iso').innerText()).includes('ISO 200'), 'iso')
-assert((await page.getByTestId('source').innerText()).trim() === 'EXIF', 'source')
-await page.getByTestId('history').getByRole('button', { name: '7.6' }).waitFor()
+assert((await page.locator('.thumb').count()) === 0, 'photo preview should stay hidden')
 await page.getByTestId('lcd').evaluate((element) => {
   element.scrollIntoView({ block: 'start', behavior: 'instant' })
 })
-await page.screenshot({ path: `${outDir}/meter-flash-on.png` })
+await page.screenshot({ path: `${outDir}/meter-flash-low.png` })
 
 await page.getByTestId('pick-input').setInputFiles('/tmp/meter-backlit.jpg')
 await page.getByTestId('verdict').filter({ hasText: '背光注意' }).waitFor()
@@ -82,9 +81,9 @@ await page.getByTestId('lcd').evaluate((element) => {
 })
 await page.screenshot({ path: `${outDir}/meter-backlit.png` })
 
-await page.getByTestId('history').getByRole('button', { name: '7.6' }).click()
-await page.getByTestId('verdict').filter({ hasText: '建議開閃光燈' }).waitFor()
+await page.getByRole('button', { name: '即棄菲林機 ISO 400' }).click()
 await setThreshold(13)
+await page.getByTestId('pick-input').setInputFiles('/tmp/meter-exif.jpg')
 await page.getByTestId('verdict').filter({ hasText: '環境太暗' }).waitFor()
 assert((await page.getByTestId('threshold').innerText()).includes('13.0'), 'slider')
 await page.getByTestId('lcd').evaluate((element) => {
@@ -105,15 +104,12 @@ const narrow = await page.evaluate(() => {
 assert(narrow.doc <= 1 && narrow.device <= 1 && narrow.scroll <= 1, `overflow ${JSON.stringify(narrow)}`)
 await page.setViewportSize({ width: 390, height: 844 })
 await page.getByRole('button', { name: '回復預設' }).click()
-await page.getByTestId('threshold').filter({ hasText: '9.5' }).waitFor()
+await page.getByTestId('threshold').filter({ hasText: '11.0' }).waitFor()
 
 await page.getByTestId('pick-input').setInputFiles('/tmp/meter-no-exif.jpg')
-await page.getByTestId('exif-note').waitFor()
-const note = await page.getByTestId('exif-note').innerText()
-assert(note.includes('冇 EXIF') && note.includes('EXIF was stripped'), note)
 assert((await page.getByTestId('ev').innerText()).includes('--.-'), 'pixel path should not invent EV')
-assert((await page.getByTestId('source').innerText()).trim() === 'PIXEL', 'pixel source')
 assert((await page.getByTestId('verdict').innerText()).includes('環境太暗'), await page.getByTestId('verdict').innerText())
+assert((await page.locator('.thumb').count()) === 0, 'no preview on a stripped photo')
 await page.getByTestId('lcd').evaluate((element) => {
   element.scrollIntoView({ block: 'start', behavior: 'instant' })
 })

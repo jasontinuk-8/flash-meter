@@ -1,52 +1,79 @@
 import { useEffect, useRef, useState } from 'react'
-import { HistoryRow } from './components/HistoryRow'
+import { CalibrateCard } from './components/CalibrateCard'
 import { ProfileCard } from './components/ProfileCard'
 import { SnapDock } from './components/SnapDock'
 import { VerdictPanel } from './components/VerdictPanel'
+import { useCalibration } from './hooks/useCalibration'
 import { useProfiles } from './hooks/useProfiles'
+import type { CalibrationAdvice, CalibrationLabel } from './lib/calibrate'
 import { judgeMeasurement } from './lib/judge'
 import { readPhoto } from './lib/readPhoto'
 import type { Measurement } from './lib/types'
 
 const LED: Record<string, string> = {
-  ok: 'OFF',
-  warn: 'ON',
-  danger: 'DARK',
-  fill: 'FILL',
+  off: 'OFF',
+  on: 'ON',
+  'very-dark': 'DARK',
+  backlit: 'FILL',
+  low: 'LOW',
+  high: 'HIGH',
   busy: 'BUSY',
   idle: 'STBY',
 }
 
 export function App() {
   const profiles = useProfiles()
-  const [history, setHistory] = useState<Measurement[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const calibration = useCalibration()
+  const [tab, setTab] = useState<'meter' | 'calibrate'>('meter')
+  const [measurement, setMeasurement] = useState<Measurement | null>(null)
   const [phase, setPhase] = useState<'idle' | 'reading'>('idle')
   const [error, setError] = useState<string | null>(null)
   const lcdRef = useRef<HTMLElement>(null)
 
-  const selected = history.find((item) => item.id === selectedId) ?? null
-  const verdict = selected ? judgeMeasurement(selected, profiles.threshold) : null
+  const settings = profiles.settings
+  const verdict = measurement ? judgeMeasurement(measurement, settings) : null
+  const ledKey = phase === 'reading' ? 'busy' : (verdict?.id ?? 'idle')
   const tone = phase === 'reading' ? 'busy' : (verdict?.tone ?? 'idle')
+  const samples = calibration.samplesFor(profiles.activeId)
 
   useEffect(() => {
-    if (!selectedId || !lcdRef.current) return
+    if (!measurement || tab !== 'meter' || !lcdRef.current) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     lcdRef.current.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
-  }, [selectedId])
+  }, [measurement, tab])
 
-  async function onFile(file: File) {
+  async function read(file: File, target: 'meter' | 'calibrate') {
     setPhase('reading')
     setError(null)
     try {
-      const measurement = await readPhoto(file)
-      setHistory((items) => [measurement, ...items].slice(0, 5))
-      setSelectedId(measurement.id)
+      const next = await readPhoto(file)
+      if (target === 'calibrate' && (next.ev100 === null || next.source === 'pixels')) {
+        setError('呢張相冇 EXIF，校準需要準確 EV。請由相簿揀相。')
+        return
+      }
+      setMeasurement(next)
+      if (target === 'calibrate') setTab('calibrate')
     } catch (err) {
       setError(err instanceof Error ? err.message : '測光失敗 / Metering failed.')
     } finally {
       setPhase('idle')
     }
+  }
+
+  function logSample(label: CalibrationLabel) {
+    if (!measurement || measurement.ev100 === null || measurement.source === 'pixels') return
+    calibration.add(profiles.activeId, {
+      ev100: measurement.ev100,
+      label,
+      fNumber: measurement.fNumber,
+      exposureTime: measurement.exposureTime,
+      iso: measurement.iso,
+      at: measurement.at,
+    })
+  }
+
+  function applyAdvice(advice: CalibrationAdvice) {
+    profiles.applyCutoffs(advice.low.value, advice.high?.value ?? null)
   }
 
   return (
@@ -61,46 +88,63 @@ export function App() {
         </div>
         <div className="led-wrap" data-tone={tone} aria-hidden="true">
           <span className="led" />
-          <span className="led-caption">{LED[tone] ?? 'STBY'}</span>
+          <span className="led-caption">{LED[ledKey] ?? 'STBY'}</span>
         </div>
       </header>
-      <div className="scroll">
-        <VerdictPanel
-          ref={lcdRef}
-          measurement={selected}
-          threshold={profiles.threshold}
-          profileLabel={profiles.activeLabel}
-          phase={phase}
-        />
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <ProfileCard
-          options={profiles.options}
-          activeId={profiles.activeId}
-          threshold={profiles.threshold}
-          overridden={profiles.overridden}
-          defaultThreshold={profiles.defaultThreshold}
-          onSelect={profiles.select}
-          onThreshold={profiles.setThreshold}
-          onSave={profiles.saveCustom}
-          onDelete={profiles.removeCustom}
-          onReset={profiles.resetThreshold}
-        />
-        <HistoryRow
-          items={history}
-          selectedId={selectedId}
-          threshold={profiles.threshold}
-          onSelect={setSelectedId}
-          onClear={() => {
-            setHistory([])
-            setSelectedId(null)
-          }}
-        />
+      <div className="tabs" role="tablist" aria-label="畫面">
+        <button type="button" role="tab" aria-selected={tab === 'meter'} onClick={() => setTab('meter')}>
+          測光
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'calibrate'} onClick={() => setTab('calibrate')}>
+          校準
+        </button>
       </div>
-      <SnapDock busy={phase === 'reading'} onFile={onFile} />
+      <div className="scroll">
+        {tab === 'meter' ? (
+          <>
+            <VerdictPanel ref={lcdRef} measurement={measurement} settings={settings} profileLabel={profiles.activeLabel} phase={phase} />
+            {error ? (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <ProfileCard
+              options={profiles.options}
+              activeId={profiles.activeId}
+              flashMode={settings.flashMode}
+              lowThresholdEv={settings.lowThresholdEv}
+              highThresholdEv={settings.highThresholdEv}
+              overridden={profiles.overridden}
+              defaultLow={profiles.defaultLow}
+              defaultHigh={profiles.defaultHigh}
+              onSelect={profiles.select}
+              onLow={profiles.setLow}
+              onHigh={profiles.setHigh}
+              onSave={profiles.saveCustom}
+              onDelete={(id) => {
+                profiles.removeCustom(id)
+                calibration.clear(id)
+              }}
+              onReset={profiles.resetThreshold}
+            />
+          </>
+        ) : (
+          <CalibrateCard
+            profileLabel={profiles.activeLabel}
+            settings={settings}
+            measurement={measurement}
+            samples={samples}
+            busy={phase === 'reading'}
+            error={error}
+            onLog={logSample}
+            onFile={(file) => void read(file, 'calibrate')}
+            onDelete={(id) => calibration.remove(profiles.activeId, id)}
+            onClear={() => calibration.clear(profiles.activeId)}
+            onApply={applyAdvice}
+          />
+        )}
+      </div>
+      {tab === 'meter' ? <SnapDock busy={phase === 'reading'} onFile={(file) => void read(file, 'meter')} /> : null}
     </div>
   )
 }

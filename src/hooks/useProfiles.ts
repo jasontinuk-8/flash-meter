@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
-  BUILTIN_PROFILES,
   MAX_CUSTOM,
   activeLabel,
-  activeThreshold,
+  activeSettings,
   addCustomProfile,
+  builtinDefaults,
   clearOverride,
   isBuiltinOverridden,
   listProfiles,
@@ -12,7 +12,10 @@ import {
   removeCustomProfile,
   saveProfileState,
   selectProfile,
-  withThreshold,
+  withHighThreshold,
+  withLowThreshold,
+  withThresholds,
+  type FlashMode,
   type ProfileOption,
   type ProfileState,
 } from '../lib/profiles'
@@ -39,28 +42,41 @@ export function useProfiles() {
     }
   }, [state])
 
-  const activeBuiltin = BUILTIN_PROFILES.find((profile) => profile.id === state.activeId)
+  const settings = activeSettings(state)
+  const defaults = builtinDefaults(state)
 
   return {
-    threshold: activeThreshold(state),
+    settings,
     activeLabel: activeLabel(state),
     options: listProfiles(state) satisfies ProfileOption[],
     activeId: state.activeId,
     overridden: isBuiltinOverridden(state),
-    defaultThreshold: activeBuiltin?.threshold ?? null,
+    defaultLow: defaults?.lowThresholdEv ?? null,
+    defaultHigh: defaults?.highThresholdEv ?? null,
     customCount: state.custom.length,
     select(id: string) {
       setState((current) => selectProfile(current, id))
     },
-    setThreshold(value: number) {
-      setState((current) => withThreshold(current, value))
+    setLow(value: number) {
+      setState((current) => withLowThreshold(current, value))
     },
-    saveCustom(name: string): string | null {
+    setHigh(value: number) {
+      setState((current) => withHighThreshold(current, value))
+    },
+    applyCutoffs(low: number | null, high: number | null) {
+      setState((current) =>
+        withThresholds(current, {
+          ...(low !== null ? { lowThresholdEv: low } : {}),
+          ...(high !== null ? { highThresholdEv: high } : {}),
+        }),
+      )
+    },
+    saveCustom(name: string, flashMode: FlashMode): string | null {
       const trimmed = name.trim()
       if (!trimmed) return '先打個相機名'
       if ([...trimmed].length > 24) return '名太長（最多 24 個字）'
       if (state.custom.length >= MAX_CUSTOM) return '最多儲存 8 個自訂相機'
-      setState((current) => addCustomProfile(current, trimmed))
+      setState((current) => addCustomProfile(current, trimmed, flashMode))
       return null
     },
     removeCustom(id: string) {
