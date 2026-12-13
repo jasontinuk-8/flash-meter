@@ -17,20 +17,30 @@ export const VerdictPanel = forwardRef<
   const showReading = Boolean(measurement && phase !== 'reading')
   const missingExif = Boolean(measurement?.exifMissing && showReading)
   const verdict = showReading && measurement && !missingExif ? judgeMeasurement(measurement, settings) : null
-  const lamps = lampDisplay(settings.flashMode, missingExif || !showReading ? null : (verdict?.id ?? null))
+  const backlit = Boolean(measurement?.luma?.backlit && verdict)
+  const lamps = lampDisplay(settings.flashMode, missingExif || !showReading ? null : (verdict?.id ?? null), backlit)
   const evText = missingExif || measurement?.ev100 == null ? null : formatEv(measurement.ev100)
   const luxText = missingExif || measurement?.lux == null ? null : formatLux(measurement.lux)
-  const backlit = Boolean(measurement?.luma?.backlit && verdict)
   const canCalibrate = Boolean(
     showReading && measurement && !missingExif && measurement.ev100 !== null && measurement.source !== 'pixels',
   )
 
   return (
-    <section className="meter" ref={ref} data-testid="lcd" data-lamps={lamps.lit} data-slots={lamps.slots}>
+    <section
+      className="meter"
+      ref={ref}
+      data-testid="lcd"
+      data-lamps={lamps.lit}
+      data-slots={lamps.slots}
+      data-pulse={lamps.pulse ? 'true' : 'false'}
+    >
       <div className={`lamp-bezel${phase === 'reading' ? ' is-busy' : ''}`} aria-hidden="true">
         <div className="lamp-row">
           {Array.from({ length: lamps.slots }, (_, index) => (
-            <span key={index} className={index < lamps.lit ? 'socket is-on' : 'socket'}>
+            <span
+              key={index}
+              className={index < lamps.lit ? (lamps.pulse ? 'socket is-on is-backlit' : 'socket is-on') : 'socket'}
+            >
               <span className="diode" />
             </span>
           ))}
