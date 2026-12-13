@@ -247,11 +247,96 @@ function splitMissingMiddle(off: number[], high: number[]): { low: CutoffEstimat
   }
 }
 
-export function adviseThresholds(samples: CalibrationSample[], flashMode: FlashMode): CalibrationAdvice {
+export interface CurrentThresholds {
+  lowThresholdEv: number
+  highThresholdEv: number
+}
+
+function numberedCutoff(value: number, partial: boolean, noteZh: string): CutoffEstimate {
+  return {
+    value,
+    overlap: false,
+    partial,
+    brighterCount: 0,
+    darkerCount: 0,
+    brighterMin: null,
+    darkerMax: null,
+    noteZh,
+  }
+}
+
+/**
+ * Move the OFF/LOW (or single) cutoff.
+ * Darkest off sample below it pulls it down. Brightest low/on sample at or above it pushes it up.
+ */
+function adjustLowCutoff(current: number, off: number[], darker: number[]): { value: number; moved: boolean } {
+  let next = snapThreshold(current)
+  let moved = false
+  if (off.length > 0) {
+    const darkest = Math.min(...off)
+    if (darkest < next) {
+      next = snapThreshold(darkest - THRESHOLD_GAP)
+      moved = true
+    }
+  }
+  if (darker.length > 0) {
+    const brightest = Math.max(...darker)
+    if (brightest >= next) {
+      next = snapThreshold(brightest + THRESHOLD_GAP)
+      moved = true
+    }
+  }
+  return { value: next, moved }
+}
+
+/** Move the LOW/HIGH cutoff. Darkest low sample below it pulls it down. Brightest high sample at or above it pushes it up. */
+function adjustHighCutoff(current: number, low: number[], high: number[]): { value: number; moved: boolean } {
+  let next = snapThreshold(current)
+  let moved = false
+  if (low.length > 0) {
+    const darkest = Math.min(...low)
+    if (darkest < next) {
+      next = snapThreshold(darkest - THRESHOLD_GAP)
+      moved = true
+    }
+  }
+  if (high.length > 0) {
+    const brightest = Math.max(...high)
+    if (brightest >= next) {
+      next = snapThreshold(brightest + THRESHOLD_GAP)
+      moved = true
+    }
+  }
+  return { value: next, moved }
+}
+
+function separateMidpoints(lowCut: CutoffEstimate, highCut: CutoffEstimate): { low: CutoffEstimate; high: CutoffEstimate } {
+  if (lowCut.value === null || highCut.value === null) return { low: lowCut, high: highCut }
+  const separated = enforceGap(lowCut.value, highCut.value, 'low')
+  if (separated.low === lowCut.value && separated.high === highCut.value) return { low: lowCut, high: highCut }
+  const extra = '兩道門檻太接近，已拉開到最少相差 0.5 EV。'
+  return {
+    low: { ...lowCut, value: separated.low, noteZh: `${lowCut.noteZh}${extra}` },
+    high: { ...highCut, value: separated.high, noteZh: `${highCut.noteZh}${extra}` },
+  }
+}
+
+export function adviseThresholds(
+  samples: CalibrationSample[],
+  flashMode: FlashMode,
+  current?: CurrentThresholds,
+): CalibrationAdvice {
   if (flashMode === 'single') {
+    const off = evs(samples, 'off')
+    const on = evs(samples, 'on')
+    const midpoint = adjacentCutoff(off, on, '唔使閃', '要開閃')
+    if (midpoint.value !== null || !current || (off.length === 0 && on.length === 0)) {
+      return { flashMode, low: midpoint, high: null }
+    }
+    const nudged = adjustLowCutoff(current.lowThresholdEv, off, on)
     return {
       flashMode,
-      low: adjacentCutoff(evs(samples, 'off'), evs(samples, 'on'), '唔使閃', '要開閃'),
+      low: numberedCutoff(nudged.value, true, '估算'),
       high: null,
     }
   }
@@ -267,12 +352,31 @@ export function adviseThresholds(samples: CalibrationSample[], flashMode: FlashM
   let lowCut = adjacentCutoff(off, low, '唔使閃', '低檔')
   let highCut = adjacentCutoff(low, high, '低檔', '高檔')
   if (lowCut.value !== null && highCut.value !== null) {
-    const separated = enforceGap(lowCut.value, highCut.value, 'low')
-    if (separated.low !== lowCut.value || separated.high !== highCut.value) {
-      const extra = '兩道門檻太接近，已拉開到最少相差 0.5 EV。'
-      lowCut = { ...lowCut, value: separated.low, noteZh: `${lowCut.noteZh}${extra}` }
-      highCut = { ...highCut, value: separated.high, noteZh: `${highCut.noteZh}${extra}` }
-    }
+    const separated = separateMidpoints(lowCut, highCut)
+    return { flashMode, low: separated.low, high: separated.high }
+  }
+  if (!current || (off.length === 0 && low.length === 0 && high.length === 0)) {
+    return { flashMode, low: lowCut, high: highCut }
+  }
+
+  const lowNudge = lowCut.value === null ? adjustLowCutoff(current.lowThresholdEv, off, low) : null
+  const highNudge = highCut.value === null ? adjustHighCutoff(current.highThresholdEv, low, high) : null
+  let lowValue = lowCut.value ?? lowNudge?.value ?? snapThreshold(current.lowThresholdEv)
+  let highValue = highCut.value ?? highNudge?.value ?? snapThreshold(current.highThresholdEv)
+  const raisedHigh = highNudge?.moved === true && highValue > snapThreshold(current.highThresholdEv)
+  const loweredLow = lowNudge?.moved === true && lowValue < snapThreshold(current.lowThresholdEv)
+  const paired = enforceGap(lowValue, highValue, raisedHigh && !loweredLow ? 'high' : 'low')
+  lowValue = paired.low
+  highValue = paired.high
+  if (lowCut.value === null) {
+    lowCut = numberedCutoff(lowValue, true, '估算')
+  } else if (lowCut.value !== lowValue) {
+    lowCut = { ...lowCut, value: lowValue }
+  }
+  if (highCut.value === null) {
+    highCut = numberedCutoff(highValue, true, '估算')
+  } else if (highCut.value !== highValue) {
+    highCut = { ...highCut, value: highValue }
   }
   return { flashMode, low: lowCut, high: highCut }
 }

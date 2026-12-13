@@ -61,7 +61,14 @@ export function CalibrateCard({
   onApply: (advice: CalibrationAdvice) => void
 }) {
   const [confirmClear, setConfirmClear] = useState(false)
-  const advice = useMemo(() => adviseThresholds(samples, settings.flashMode), [samples, settings.flashMode])
+  const advice = useMemo(
+    () =>
+      adviseThresholds(samples, settings.flashMode, {
+        lowThresholdEv: settings.lowThresholdEv,
+        highThresholdEv: settings.highThresholdEv,
+      }),
+    [samples, settings.flashMode, settings.lowThresholdEv, settings.highThresholdEv],
+  )
   const ready = canLog(measurement)
   const choices = CHOICES[settings.flashMode]
   const lowChanges = advice.low.value !== null && advice.low.value !== settings.lowThresholdEv

@@ -9,7 +9,9 @@ import {
   saveCalibration,
   type CalibrationSample,
 } from './calibrate'
-import { activeSettings, sanitizeProfileState, withThresholds, type ProfileState } from './profiles'
+import { activeSettings, sanitizeProfileState, snapThreshold, withThresholds, type ProfileState } from './profiles'
+
+const CAMP = { lowThresholdEv: 10, highThresholdEv: 7.5 }
 
 function sample(id: string, label: CalibrationSample['label'], ev100: number): CalibrationSample {
   return { id, at: 1, ev100, label, fNumber: 1.8, exposureTime: 1 / 120, iso: 100 }
@@ -88,6 +90,43 @@ describe('calibration thresholds', () => {
     expect(advice.high?.overlap).toBe(true)
     expect((advice.low.value ?? 0) - (advice.high?.value ?? 0)).toBeGreaterThanOrEqual(0.5)
     expect(advice.low.noteZh).toContain('最少相差 0.5 EV')
+  })
+
+  it('moves the high cutoff for one low sample that is currently read as full flash', () => {
+    const advice = adviseThresholds([sample('a', 'low', 5.3)], 'dual', CAMP)
+    expect(snapThreshold(5.3 - 0.5)).toBe(5)
+    expect(advice.low.value).toBe(10)
+    expect(advice.high?.value).toBe(5)
+    expect(advice.high?.partial).toBe(true)
+    expect(advice.low.value !== CAMP.lowThresholdEv || advice.high?.value !== CAMP.highThresholdEv).toBe(true)
+  })
+
+  it('lowers the off cutoff for one off sample and raises the high cutoff for one high sample', () => {
+    const off = adviseThresholds([sample('a', 'off', 9)], 'dual', CAMP)
+    expect(off.low.value).toBe(8.5)
+    expect(off.high?.value).toBe(7.5)
+    expect(off.low.partial).toBe(true)
+
+    const full = adviseThresholds([sample('a', 'high', 8)], 'dual', CAMP)
+    expect(full.low.value).toBe(10)
+    expect(full.high?.value).toBe(8.5)
+    expect(full.high?.partial).toBe(true)
+  })
+
+  it('uses the darkest and brightest low samples together', () => {
+    const advice = adviseThresholds([sample('a', 'low', 5.3), sample('b', 'low', 11)], 'dual', CAMP)
+    expect(advice.high?.value).toBe(5)
+    expect(advice.low.value).toBe(11.5)
+  })
+
+  it('nudges a single-flash cutoff from one off or on sample', () => {
+    const off = adviseThresholds([sample('a', 'off', 9)], 'single', { lowThresholdEv: 11, highThresholdEv: 8.5 })
+    expect(off.high).toBeNull()
+    expect(off.low.value).toBe(8.5)
+    expect(off.low.partial).toBe(true)
+
+    const on = adviseThresholds([sample('a', 'on', 11)], 'single', { lowThresholdEv: 10, highThresholdEv: 7.5 })
+    expect(on.low.value).toBe(11.5)
   })
 
   it('ignores dual labels when the profile is single flash', () => {
